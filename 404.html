@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Wanberg Games has moved</title>
+<script>
+// Old game links go to the same game on the new site. Everything else goes to its home page.
+const game = (location.pathname.match(/^\/(riftbeasts|sir_donut|sir_donut_adventure|little-guy-get-home)(\/|$)/) || [])[1];
+location.replace("https://wanberg-apps.web.app/" + (game ? game + "/" : ""));
+</script>
+<noscript><meta http-equiv="refresh" content="0; url=https://wanberg-apps.web.app/"></noscript>
+<style>
+body { margin:0; min-height:100vh; display:grid; place-content:center; gap:20px; padding:24px; box-sizing:border-box; background:#ffd23f; color:#241a45; font:600 20px/1.4 system-ui, sans-serif; text-align:center; }
+h1 { margin:0; font-size:32px; line-height:1.15; }
+a { justify-self:center; padding:14px 24px; border-radius:14px; background:#241a45; color:#fff; text-decoration:none; }
+a:focus-visible { outline:5px solid #e5383b; outline-offset:3px; }
+</style>
+</head>
+<body>
+<h1>Wanberg Games has moved</h1>
+<a href="https://wanberg-apps.web.app/">Go to the new site</a>
+</body>
+</html>
