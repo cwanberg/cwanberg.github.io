@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sign-in test - Wanberg Games</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#ffd23f">
+<link rel="icon" href="../icon.png">
+<style>
+@font-face { font-family:Asap; src:url(../AsapCondensed-Black.ttf); font-weight:900; font-display:swap; }
+@font-face { font-family:Asap; src:url(../AsapCondensed-SemiBold.ttf); font-weight:600; font-display:swap; }
+:root { color-scheme:light; --sun:#ffd23f; --ink:#241a45; --red:#e5383b; --green:#1c7c3c; }
+* { box-sizing:border-box; margin:0; min-width:0; }
+[hidden] { display:none !important; }
+body { min-height:100vh; min-height:100dvh; display:grid; place-items:center; padding:18px; background:var(--sun); color:var(--ink); font:600 20px/1.4 Asap, "Arial Narrow", system-ui, sans-serif; }
+main { width:100%; max-width:560px; padding:clamp(20px, 5vw, 36px); border:5px solid var(--ink); border-radius:22px; background:#fff; box-shadow:0 8px 0 var(--ink); }
+h1 { font-weight:900; font-size:clamp(32px, 7vw, 44px); line-height:1.05; }
+p { margin-top:12px; overflow-wrap:anywhere; }
+button { margin-top:20px; min-height:54px; padding:10px 24px; border:4px solid var(--ink); border-radius:14px; background:var(--ink); color:#fff; font:inherit; font-weight:900; font-size:22px; cursor:pointer; }
+button.quiet { background:#fff; color:var(--ink); }
+button:disabled { opacity:.55; cursor:default; }
+:focus-visible { outline:5px solid var(--red); outline-offset:3px; }
+.good { color:var(--green); }
+#problem { padding:12px 16px; border:3px solid var(--red); border-radius:12px; }
+a { color:inherit; }
+</style>
+</head>
+<body>
+<main>
+  <section id="out">
+    <h1>Sign-in test</h1>
+    <p>This checks that your Google account works here. It doesn't save or change anything in the games.</p>
+    <button id="in" type="button" disabled>Sign in with Google</button>
+  </section>
+  <section id="done" hidden>
+    <h1 class="good">It worked!</h1>
+    <p>Signed in as <span id="who"></span>.</p>
+    <p>Refresh this page. If it still says "It worked!", the games can remember you.</p>
+    <button id="leave" class="quiet" type="button">Sign out</button>
+  </section>
+  <p id="problem" role="alert" hidden></p>
+  <p><a href="/">Back to the games</a></p>
+</main>
+<script type="module">
+const $ = id => document.getElementById(id);
+function problem(text) { $("problem").textContent = text; $("problem").hidden = !text; }
+const WORDS = {
+  "auth/popup-blocked": "The browser blocked the Google window. Allow pop-ups for this page, then try again.",
+  "auth/popup-closed-by-user": "The Google window closed before sign-in finished. If Google showed a message, note what it said.",
+  "auth/cancelled-popup-request": "",
+  "auth/network-request-failed": "The internet connection dropped. Try again.",
+  "auth/unauthorized-domain": "This web address isn't allowed to use the sign-in yet.",
+  "auth/operation-not-allowed": "Google sign-in isn't switched on in the project.",
+  "auth/admin-restricted-operation": "New accounts can't sign in to this project.",
+};
+function explain(e) {
+  const code = e.code || e.message || "unknown";
+  if (WORDS[code] === "") return;
+  problem((WORDS[code] || "Sign-in didn't work.") + " (" + code + ")");
+}
+try {
+  // These settings only say which project this is. They are meant to be public and are not a password.
+  const [{ initializeApp }, auth] = await Promise.all([
+    import("https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js"),
+    import("https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js"),
+  ]);
+  const session = auth.getAuth(initializeApp({
+    apiKey: "AIzaSyAStcC7xhj_lDWN-inH-tV2KH3_Rp1kx4A",
+    authDomain: "wanberg-apps.firebaseapp.com",
+    projectId: "wanberg-apps",
+    appId: "1:383475110083:web:00e730fa3eaa9ca1a39276",
+  }));
+  const google = new auth.GoogleAuthProvider();
+  google.setCustomParameters({ prompt: "select_account" });
+  auth.onAuthStateChanged(session, user => {
+    $("out").hidden = !!user; $("done").hidden = !user; $("in").disabled = false;
+    if (user) { $("who").textContent = user.displayName || user.email; problem(""); }
+  });
+  $("in").onclick = () => { problem(""); auth.signInWithPopup(session, google).catch(explain); };
+  $("leave").onclick = () => auth.signOut(session).catch(explain);
+} catch (e) { explain(e); }
+</script>
+</body>
+</html>
