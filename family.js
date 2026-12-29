@@ -133,18 +133,23 @@
           ["This " + device(), "Last played " + when(meta.at), false], ["The other one", "Last played " + when(far.at) + " on " + (far.device || "another device"), true]]);
         if (takeFar) {
           if (local !== null && text !== local) write(slot(game) + ":old", local);
-          if (write(slot(game), text)) setMeta(game, { base: far.rev, dirty: false, at: far.at });
-          local = text;
+          if (!text) drop(slot(game));        // an empty save online means a new game
+          if (!text || write(slot(game), text)) setMeta(game, { base: far.rev, dirty: false, at: far.at });
+          local = text || null;
         } else setMeta(game, meta = { base: far.rev, dirty: true, at: meta.at });
       } else if (!far && meta.base) setMeta(game, { base: 0, dirty: local !== null, at: meta.at });
     }
-    if (local === null && reached && before && !read(slot(game) + ":asked")) {
+    if (reached && before && !read(slot(game) + ":asked")) {       // progress from before sign-in: offered once per player in each browser
       const old = await hurry(Promise.resolve().then(before)).catch(e => { console.error(e); return null; });
-      if (old) {
-        const yes = await ask("Is this " + player.name + "'s progress?", "There is " + title + " progress in this browser from before sign-in.", [
-          ["Yes, keep it for " + player.name, "", true], ["No, start a new game", "The old progress stays in this browser for playing without sign-in.", false]]);
+      if (old && old !== local) {
+        const yes = local === null
+          ? await ask("Is this " + player.name + "'s progress?", "There is " + title + " progress in this browser from before sign-in.", [
+            ["Yes, keep it for " + player.name, "", true], ["No, start a new game", "The old progress stays in this browser for playing without sign-in.", false]])
+          : await ask("Which " + title + " progress should we keep?", "This browser also has progress from before sign-in.", [
+            [player.name + "'s online progress", "Last played " + when(metaOf(game).at) + ". The old progress stays in this browser for playing without sign-in.", false],
+            ["This browser's old progress", "It replaces " + player.name + "'s online progress.", true]]);
         write(slot(game) + ":asked", "1");
-        if (yes) { local = old; save(game, old); }
+        if (yes) { if (local !== null) write(slot(game) + ":old", local); local = old; save(game, old); }
       }
     }
     if (metaOf(game).dirty) soon(game, 1000);
