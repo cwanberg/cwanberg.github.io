@@ -17,8 +17,16 @@
 html { -webkit-text-size-adjust:100%; }
 body { min-height:100vh; min-height:100dvh; display:flex; flex-direction:column; background:var(--sun); color:var(--ink); font:600 19px/1.35 Asap, "Arial Narrow", system-ui, sans-serif; }
 header, main, footer { width:100%; max-width:1180px; margin-inline:auto; padding-inline:max(18px, env(safe-area-inset-left)) max(18px, env(safe-area-inset-right)); }
-header { padding-top:clamp(18px, 3vw, 34px); padding-bottom:clamp(14px, 2vw, 22px); }
+header { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px 24px; padding-top:clamp(18px, 3vw, 34px); padding-bottom:clamp(14px, 2vw, 22px); }
 h1 { font-weight:900; font-size:clamp(38px, 6vw, 60px); line-height:1; }
+[hidden] { display:none !important; }
+#account { display:flex; flex-wrap:wrap; align-items:center; gap:8px 16px; }
+#account p { line-height:1.2; }
+#who { font-weight:900; font-size:24px; }
+#account button { min-height:48px; padding:8px 20px; border:4px solid var(--ink); border-radius:14px; background:var(--ink); color:#fff; font:inherit; font-weight:900; font-size:20px; cursor:pointer; }
+#account button.quiet { background:transparent; color:var(--ink); }
+#account button:disabled { opacity:.6; cursor:default; }
+#problem { flex-basis:100%; padding:10px 16px; border:4px solid var(--red); border-radius:14px; background:#fff; }
 main { flex:1; display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:clamp(14px, 2vw, 24px); align-content:start; }
 a.game { position:relative; display:flex; flex-direction:column; overflow:hidden; border:5px solid var(--ink); border-radius:22px; background:var(--card); color:inherit; text-decoration:none; box-shadow:0 8px 0 var(--ink); -webkit-tap-highlight-color:transparent; }
 a.game:first-child { grid-column:1 / -1; }
@@ -39,7 +47,15 @@ footer a { color:inherit; }
 </style>
 </head>
 <body>
-<header><h1>Wanberg Games</h1></header>
+<header>
+  <h1>Wanberg Games</h1>
+  <div id="account" hidden>
+    <div id="hello" hidden><p id="who"></p><p id="state" role="status"></p></div>
+    <button id="in" type="button">Sign in with Google</button>
+    <button id="leave" class="quiet" type="button">Sign out</button>
+  </div>
+  <p id="problem" role="alert" hidden></p>
+</header>
 <main>
   <a class="game" href="/riftbeasts/"><img src="riftbeasts.jpg" alt=""><div class="about"><h2>Riftbeasts</h2><p>Collect 151 monsters, build decks and battle.</p></div></a>
   <a class="game" href="/sir_donut_adventure/"><img class="pixel" src="sir_donut_adventure.png" alt=""><div class="about"><h2>Sir Donut Adventure</h2><p>Explore, solve puzzles and gather thirteen knights.</p></div></a>
@@ -47,6 +63,7 @@ footer a { color:inherit; }
   <a class="game" href="/little-guy-get-home/"><img class="pixel" src="little_guy.png" alt=""><div class="about"><h2>Little Guy Get Home</h2><p>Jump, duck and dodge cannons all the way to bed.</p></div></a>
 </main>
 <footer>&copy; 2026 Wanberg &middot; <a href="font-license.txt">Font licence</a></footer>
+<script src="family.js"></script>
 <script>
 "use strict";
 // Marks the game that was opened last in this browser. The games keep their own saves.
@@ -62,6 +79,54 @@ function mark() {
 }
 for (const game of games) game.addEventListener("click", () => { try { localStorage.setItem(KEY, game.getAttribute("href")); } catch (e) {} });
 addEventListener("pageshow", mark);
+
+// Family sign-in. Everyone can play; signed-in players also get their own progress on every device.
+const $ = id => document.getElementById(id);
+const WORDS = {
+  "auth/popup-blocked": "The browser blocked the Google window. Allow pop-ups for this page, then try again.",
+  "auth/popup-closed-by-user": "The Google window closed before sign-in finished. Try again.",
+  "auth/cancelled-popup-request": "",
+  "auth/network-request-failed": "The internet connection dropped. Try again.",
+  "old-browser": "This browser is too old for sign-in. You can still play without it.",
+};
+const problem = text => { $("problem").textContent = text; $("problem").hidden = !text; };
+const explain = e => { console.error(e); const text = WORDS[e.code]; problem(text === undefined ? "Sign-in didn't work. Try again in a moment. (" + (e.code || e.message) + ")" : text); };
+let player = Family.player;
+
+function show(state) {
+  $("account").hidden = false;
+  $("hello").hidden = $("leave").hidden = !player;
+  $("in").hidden = !!player && state !== "again";
+  $("in").textContent = state === "again" ? "Sign in again" : "Sign in with Google";
+  if (!player) return;
+  $("who").textContent = "Hi, " + player.name + "!";
+  $("state").textContent = { saving: "Saving your progress...", again: "Sign in again to save online", offline: "Offline. Progress will save online later.", clash: "Played in two places. Open the game to pick one." }[state] || "Your progress saves online";
+}
+async function check() {      // is the sign-in still good, and is anything waiting to go online?
+  if (!player) { show(); Family.online().catch(() => {}); return; }      // loaded early, so the Google window opens right on the tap
+  show(Family.waiting().length ? "saving" : "");
+  try {
+    const user = await (await Family.online()).user();
+    if (!user || user.uid !== player.uid) return show("again");
+    show(await Family.sendAll() ? "" : Family.clash() ? "clash" : "offline");
+  } catch (e) { show("offline"); }
+}
+$("in").onclick = async () => {
+  problem(""); $("in").disabled = true;
+  try {
+    if (await Family.signIn()) location.reload();
+    else problem("That account isn't on the family list, so its progress can't be saved online. You can still play without signing in.");
+  } catch (e) { explain(e); }
+  $("in").disabled = false;
+};
+$("leave").onclick = async () => {
+  $("leave").disabled = true;
+  await Promise.race([Family.sendAll().catch(() => {}), new Promise(r => setTimeout(r, 6000))]);     // anything left over stays here for next time
+  await Family.signOut().catch(() => {});
+  location.reload();
+};
+check();
+addEventListener("pageshow", e => { if (e.persisted) location.reload(); });
 </script>
 </body>
 </html>
